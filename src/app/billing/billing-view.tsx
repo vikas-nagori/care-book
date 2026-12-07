@@ -25,6 +25,8 @@ import { useToast } from '@/hooks/use-toast'
 import {
   buildBillingTimelineItems,
   getFundingScopeLabel,
+  getPackageDisplayStatus,
+  orderPackageItemsForList,
   type BillingTimelinePackage,
   type BillingTimelinePayment,
 } from '@/lib/billing/unified-billing'
@@ -284,7 +286,11 @@ export function BillingView({
 
   const recentPaymentItems = timelineItems.filter((i) => i.type === 'payment_recorded')
   const postedPaymentItems = recentPaymentItems.filter((item) => item.status === 'posted')
-  const packageItems       = timelineItems.filter((i) => i.type === 'package_created')
+  // Active packages first (oldest first), then completed/cancelled ones (newest first).
+  const packageItems = orderPackageItemsForList(
+    timelineItems.filter((i) => i.type === 'package_created'),
+    (item) => item.type === 'package_created' && getPackageDisplayStatus(item.status, Number(packageBalances[item.id]?.availed_sessions ?? 0), item.totalSessions) === 'active',
+  )
 
   // Payments Balance is paginated (25/page); payments & packages keep the recent-10 "View more" reveal.
   const dueTotalPages = Math.max(1, Math.ceil(paymentDueRows.length / PAYMENT_DUE_PAGE_SIZE))
@@ -683,7 +689,7 @@ export function BillingView({
                 const scheduled = Number(balance?.scheduled_sessions ?? 0)
                 const availedPct = item.totalSessions > 0 ? Math.min(100, (availed / item.totalSessions) * 100) : 0
                 const scheduledPct = item.totalSessions > 0 ? Math.min(100 - availedPct, (scheduled / item.totalSessions) * 100) : 0
-                const displayStatus = item.status === 'completed' && availed !== item.totalSessions ? 'active' : item.status
+                const displayStatus = getPackageDisplayStatus(item.status, availed, item.totalSessions)
                 return (
                   <Link
                     key={item.id}

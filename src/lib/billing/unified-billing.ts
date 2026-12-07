@@ -86,7 +86,35 @@ export function buildBillingTimelineItems({
     status: payment.status ?? 'posted',
   }))
 
+  // Newest first; entries on the same date read alphabetically by patient, so a day with several
+  // receipts doesn't come out in whatever order the database returned them.
   return [...packageItems, ...paymentItems].sort((left, right) =>
-    right.sortDate.localeCompare(left.sortDate),
+    right.sortDate.localeCompare(left.sortDate) || compareNames(left.patientName, right.patientName),
   )
+}
+
+function compareNames(left: string, right: string) {
+  return left.localeCompare(right, 'en', { sensitivity: 'base' })
+}
+
+/** A package marked completed whose sessions aren't all availed is still running, so show it as active. */
+export function getPackageDisplayStatus(status: Package['status'], availedSessions: number, totalSessions: number): Package['status'] {
+  return status === 'completed' && availedSessions !== totalSessions ? 'active' : status
+}
+
+/**
+ * Order for the Packages tab: active packages first, oldest first (the longest-running ones are the
+ * ones staff look for), then every other package newest first. Ties read alphabetically.
+ */
+export function orderPackageItemsForList<Item extends { sortDate: string; patientName: string }>(
+  items: readonly Item[],
+  isActive: (item: Item) => boolean,
+): Item[] {
+  const active = items.filter(isActive).sort((left, right) =>
+    left.sortDate.localeCompare(right.sortDate) || compareNames(left.patientName, right.patientName),
+  )
+  const rest = items.filter((item) => !isActive(item)).sort((left, right) =>
+    right.sortDate.localeCompare(left.sortDate) || compareNames(left.patientName, right.patientName),
+  )
+  return [...active, ...rest]
 }
