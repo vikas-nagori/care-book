@@ -4,6 +4,8 @@ import test from 'node:test'
 import {
   buildBillingTimelineItems,
   getBillingModeLabel,
+  getPackageDisplayStatus,
+  orderPackageItemsForList,
   type BillingTimelinePackage,
   type BillingTimelinePayment,
 } from './unified-billing.ts'
@@ -147,4 +149,43 @@ test('buildBillingTimelineItems falls back for missing patient, package, and lin
 test('getBillingModeLabel returns human-readable labels for simplified billing entry modes', () => {
   assert.equal(getBillingModeLabel('payment_only'), 'Only payment')
   assert.equal(getBillingModeLabel('package_with_payment'), 'Package + payment')
+})
+
+test('buildBillingTimelineItems lists payments on the same date alphabetically by patient', () => {
+  const sameDay = (id: string, name: string): BillingTimelinePayment => ({
+    ...payments[1],
+    id,
+    date: '2026-04-12',
+    patient: { id: `patient-${id}`, name },
+  })
+  const result = buildBillingTimelineItems({
+    packages: [],
+    payments: [sameDay('p1', 'zara Khan'), payments[0], sameDay('p2', 'Bina Rao'), sameDay('p3', 'arjun Das')],
+    linkedSessionCounts: {},
+  })
+
+  assert.deepEqual(result.map((item) => item.patientName), ['Asha Patel', 'arjun Das', 'Bina Rao', 'zara Khan'])
+})
+
+test('orderPackageItemsForList puts active packages first, oldest first, then the rest newest first', () => {
+  const item = (id: string, sortDate: string, patientName: string, active: boolean) => ({ id, sortDate, patientName, active })
+  const result = orderPackageItemsForList(
+    [
+      item('done-old', '2026-01-05T08:00:00.000Z', 'Meera', false),
+      item('active-new', '2026-04-10T08:00:00.000Z', 'Asha', true),
+      item('done-new', '2026-03-01T08:00:00.000Z', 'Kabir', false),
+      item('active-old', '2026-02-01T08:00:00.000Z', 'Zoya', true),
+      item('active-tie', '2026-02-01T08:00:00.000Z', 'Dev', true),
+    ],
+    (pkg) => pkg.active,
+  )
+
+  assert.deepEqual(result.map((pkg) => pkg.id), ['active-tie', 'active-old', 'active-new', 'done-new', 'done-old'])
+})
+
+test('getPackageDisplayStatus keeps a completed package with sessions left as active', () => {
+  assert.equal(getPackageDisplayStatus('completed', 6, 8), 'active')
+  assert.equal(getPackageDisplayStatus('completed', 8, 8), 'completed')
+  assert.equal(getPackageDisplayStatus('active', 0, 8), 'active')
+  assert.equal(getPackageDisplayStatus('cancelled', 2, 8), 'cancelled')
 })
